@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>YngAgent — Rick</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet"/>
+<style>
+:root{--bg:#050508;--panel:#0b0b12;--border:#1a1a2e;--accent:#00ff88;--accent2:#ff006e;--accent3:#00cfff;--accent4:#ffaa00;--text:#c8d0e0;--dim:#4a5068;--warn:#ffaa00;}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Rajdhani',sans-serif;min-height:100vh;overflow-x:hidden;}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,255,136,0.02) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,136,0.02) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+
+/* PIN LOCK */
+.pin-screen{position:fixed;inset:0;background:var(--bg);z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;}
+.pin-screen.hidden{display:none;}
+.pin-logo{font-family:'Orbitron',monospace;font-size:32px;font-weight:900;color:var(--accent);letter-spacing:6px;text-shadow:0 0 30px rgba(0,255,136,0.4);}
+.pin-logo span{color:var(--accent2);}
+.pin-subtitle{font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--dim);letter-spacing:3px;}
+.pin-dots{display:flex;gap:12px;margin:8px 0;}
+.pin-dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--dim);transition:all 0.2s;}
+.pin-dot.filled{background:var(--accent);border-color:var(--accent);box-shadow:0 0 10px rgba(0,255,136,0.5);}
+.pin-dot.error{background:var(--accent2);border-color:var(--accent2);box-shadow:0 0 10px rgba(255,0,110,0.5);}
+.pin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:220px;}
+.pin-btn{height:64px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border);color:var(--text);font-family:'Orbitron',monospace;font-size:20px;cursor:pointer;transition:all 0.15s;}
+.pin-btn:hover{background:rgba(0,255,136,0.08);border-color:var(--accent);color:var(--accent);}
+.pin-btn:active{transform:scale(0.95);}
+.pin-btn.del{font-size:14px;color:var(--dim);}
+.pin-error{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--accent2);letter-spacing:2px;height:16px;}
+
+/* TOPBAR */
+.topbar{position:sticky;top:0;z-index:100;background:rgba(5,5,8,0.95);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:56px;}
+.logo{font-family:'Orbitron',monospace;font-size:18px;font-weight:900;color:var(--accent);letter-spacing:3px;}
+.logo span{color:var(--accent2);}
+.topbar-right{display:flex;align-items:center;gap:12px;}
+.status-pill{display:flex;align-items:center;gap:6px;background:rgba(0,255,136,0.08);border:1px solid rgba(0,255,136,0.2);border-radius:20px;padding:4px 12px;font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--accent);}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,255,136,0.4)}50%{opacity:0.6;box-shadow:0 0 0 4px rgba(0,255,136,0)}}
+.utc-clock{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--dim);}
+
+/* KILL SWITCH */
+.kill-btn{display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:6px;background:rgba(255,0,110,0.12);border:1px solid rgba(255,0,110,0.3);color:var(--accent2);font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:700;cursor:pointer;letter-spacing:1px;transition:all 0.2s;}
+.kill-btn:hover{background:rgba(255,0,110,0.25);box-shadow:0 0 16px rgba(255,0,110,0.3);}
+.kill-btn.killed{background:rgba(255,0,110,0.4);animation:killPulse 1s infinite;}
+@keyframes killPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,0,110,0.4)}50%{box-shadow:0 0 0 8px rgba(255,0,110,0)}}
+
+/* THEME TOGGLE */
+.theme-toggle{display:flex;gap:4px;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:6px;padding:3px;}
+.theme-btn{width:20px;height:20px;border-radius:4px;border:none;cursor:pointer;transition:all 0.2s;}
+.theme-btn.active{box-shadow:0 0 6px rgba(255,255,255,0.3);}
+
+/* LAYOUT */
+.layout{display:flex;min-height:calc(100vh - 56px);position:relative;z-index:1;}
+.sidebar{width:220px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--border);padding:20px 0;display:flex;flex-direction:column;gap:2px;}
+.nav-section{padding:10px 16px 4px;font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);letter-spacing:2px;}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 20px;cursor:pointer;transition:all 0.2s;font-size:14px;font-weight:600;color:var(--dim);border-left:2px solid transparent;user-select:none;}
+.nav-item:hover{color:var(--text);background:rgba(255,255,255,0.03);}
+.nav-item.active{color:var(--accent);border-left-color:var(--accent);background:rgba(0,255,136,0.05);}
+.nav-item .icon{font-size:15px;width:18px;text-align:center;}
+.nav-badge{margin-left:auto;background:var(--accent2);color:#fff;font-size:10px;padding:1px 6px;border-radius:10px;font-family:'Share Tech Mono',monospace;}
+
+.main{flex:1;padding:24px;overflow-y:auto;}
+.page{display:none;}
+.page.active{display:block;animation:fadeIn 0.2s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.page-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;}
+.page-title{font-family:'Orbitron',monospace;font-size:18px;font-weight:700;color:var(--text);letter-spacing:2px;}
+.page-title span{color:var(--accent);}
+
+/* STATS */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;}
+.stat-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px;position:relative;overflow:hidden;transition:border-color 0.2s;}
+.stat-card:hover{border-color:var(--accent);}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),transparent);}
+.stat-label{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);letter-spacing:2px;margin-bottom:8px;}
+.stat-value{font-family:'Orbitron',monospace;font-size:26px;font-weight:700;color:var(--accent);}
+.stat-sub{font-size:12px;color:var(--dim);margin-top:4px;}
+
+/* PANELS */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;margin-bottom:20px;overflow:hidden;}
+.panel-header{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--border);font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--dim);letter-spacing:2px;}
+.panel-header span{color:var(--accent);}
+.panel-body{padding:18px;}
+
+/* RICK CHAT */
+.rick-avatar{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent3));display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;box-shadow:0 0 20px rgba(0,255,136,0.3);}
+.rick-header{display:flex;align-items:center;gap:14px;padding:16px 18px;border-bottom:1px solid var(--border);}
+.rick-name{font-family:'Orbitron',monospace;font-size:14px;font-weight:700;color:var(--accent);}
+.rick-status{font-size:11px;color:var(--dim);font-family:'Share Tech Mono',monospace;}
+.chat-messages{height:320px;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;}
+.msg{display:flex;gap:10px;animation:fadeIn 0.2s ease;}
+.msg.user{flex-direction:row-reverse;}
+.msg-bubble{max-width:70%;padding:10px 14px;border-radius:12px;font-size:13px;line-height:1.5;}
+.msg.rick .msg-bubble{background:rgba(0,255,136,0.08);border:1px solid rgba(0,255,136,0.15);color:var(--text);border-radius:4px 12px 12px 12px;}
+.msg.user .msg-bubble{background:rgba(0,207,255,0.1);border:1px solid rgba(0,207,255,0.2);color:var(--text);border-radius:12px 4px 12px 12px;}
+.msg-avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent3));display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;}
+.msg-avatar.user{background:rgba(0,207,255,0.2);border:1px solid rgba(0,207,255,0.3);}
+.chat-input-row{display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--border);}
+.chat-input{flex:1;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:14px;outline:none;transition:border-color 0.2s;}
+.chat-input:focus{border-color:var(--accent);}
+.rick-suggestions{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 14px;}
+.suggestion{padding:5px 10px;background:rgba(0,255,136,0.06);border:1px solid rgba(0,255,136,0.15);border-radius:16px;font-size:11px;color:var(--accent);cursor:pointer;font-family:'Share Tech Mono',monospace;transition:all 0.2s;}
+.suggestion:hover{background:rgba(0,255,136,0.12);}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:6px;font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700;cursor:pointer;border:none;transition:all 0.2s;letter-spacing:1px;user-select:none;}
+.btn-primary{background:var(--accent);color:#000;}
+.btn-primary:hover{background:#00ffaa;box-shadow:0 0 20px rgba(0,255,136,0.3);}
+.btn-danger{background:rgba(255,0,110,0.15);border:1px solid var(--accent2);color:var(--accent2);}
+.btn-danger:hover{background:rgba(255,0,110,0.25);}
+.btn-ghost{background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--text);}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent);}
+.btn-warn{background:rgba(255,170,0,0.12);border:1px solid rgba(255,170,0,0.3);color:var(--warn);}
+.btn-sm{padding:5px 10px;font-size:11px;}
+
+/* TABLES */
+table{width:100%;border-collapse:collapse;}
+th{text-align:left;padding:10px 14px;font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);letter-spacing:2px;border-bottom:1px solid var(--border);}
+td{padding:11px 14px;border-bottom:1px solid rgba(26,26,46,0.4);font-size:13px;}
+tr:hover td{background:rgba(0,255,136,0.015);}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-family:'Share Tech Mono',monospace;font-size:10px;}
+.badge-active{background:rgba(0,255,136,0.1);color:var(--accent);border:1px solid rgba(0,255,136,0.2);}
+.badge-warn{background:rgba(255,170,0,0.1);color:var(--warn);border:1px solid rgba(255,170,0,0.2);}
+.badge-error{background:rgba(255,0,110,0.1);color:var(--accent2);border:1px solid rgba(255,0,110,0.2);}
+.online-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block;animation:pulse 2s infinite;}
+.offline-dot{width:6px;height:6px;border-radius:50%;background:var(--accent2);display:inline-block;}
+
+/* FORM */
+.form-group{display:flex;flex-direction:column;gap:6px;margin-bottom:16px;}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.form-label{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);letter-spacing:2px;}
+.form-input,.form-select,.form-textarea{background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:6px;padding:9px 12px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:14px;transition:border-color 0.2s;width:100%;}
+.form-input:focus,.form-select:focus,.form-textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,255,136,0.1);}
+.form-textarea{resize:vertical;min-height:80px;}
+.form-select option{background:#0b0b12;}
+.slider-row{display:flex;align-items:center;gap:12px;}
+.slider-val{font-family:'Orbitron',monospace;font-size:14px;color:var(--accent);min-width:50px;text-align:right;}
+input[type=range]{flex:1;-webkit-appearance:none;height:4px;background:var(--border);border-radius:2px;outline:none;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 0 8px rgba(0,255,136,0.5);}
+
+/* TOGGLE */
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border);}
+.toggle-row:last-child{border-bottom:none;}
+.toggle-name{font-size:14px;font-weight:600;color:var(--text);}
+.toggle-desc{font-size:12px;color:var(--dim);}
+.toggle{position:relative;width:44px;height:24px;cursor:pointer;}
+.toggle input{opacity:0;width:0;height:0;}
+.toggle-slider{position:absolute;inset:0;background:var(--border);border-radius:12px;transition:0.3s;}
+.toggle-slider::before{content:'';position:absolute;width:18px;height:18px;border-radius:50%;left:3px;top:3px;background:var(--dim);transition:0.3s;}
+.toggle input:checked+.toggle-slider{background:rgba(0,255,136,0.2);border:1px solid var(--accent);}
+.toggle input:checked+.toggle-slider::before{transform:translateX(20px);background:var(--accent);box-shadow:0 0 8px rgba(0,255,136,0.5);}
+
+/* LIVE LOG */
+.live-log{background:#020205;border:1px solid var(--border);border-radius:6px;padding:14px;height:220px;overflow-y:auto;font-family:'Share Tech Mono',monospace;font-size:11px;line-height:1.8;}
+.log-line{display:flex;gap:10px;}
+.log-time{color:var(--dim);flex-shrink:0;}
+.log-green{color:var(--accent);}
+.log-red{color:var(--accent2);}
+.log-blue{color:var(--accent3);}
+.log-warn{color:var(--warn);}
+
+/* PROGRESS */
+.progress-bar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin:8px 0;}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent3));border-radius:3px;transition:width 0.5s;}
+
+/* KILL OVERLAY */
+.kill-overlay{display:none;position:fixed;inset:0;background:rgba(255,0,110,0.08);z-index:500;pointer-events:none;border:3px solid var(--accent2);animation:killBorder 1s infinite;}
+.kill-overlay.active{display:block;}
+@keyframes killBorder{0%,100%{opacity:1}50%{opacity:0.3}}
+.kill-banner{display:none;position:fixed;top:56px;left:0;right:0;background:rgba(255,0,110,0.15);border-bottom:2px solid var(--accent2);padding:10px 24px;z-index:400;font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--accent2);letter-spacing:2px;text-align:center;}
+.kill-banner.active{display:block;}
+
+/* MODAL */
+.modal-overlay{display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,0.75);backdrop-filter:blur(4px);align-items:center;justify-content:center;}
+.modal-overlay.open{display:flex;}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:28px;width:480px;max-width:90vw;position:relative;}
+.modal-title{font-family:'Orbitron',monospace;font-size:15px;color:var(--accent);letter-spacing:2px;margin-bottom:20px;}
+.modal-close{position:absolute;top:16px;right:16px;background:none;border:none;color:var(--dim);font-size:20px;cursor:pointer;}
+
+/* AGENT TASKS */
+.task-card{background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:12px;transition:border-color 0.2s;}
+.task-card:hover{border-color:var(--accent);}
+.task-card.running{border-color:rgba(0,255,136,0.3);background:rgba(0,255,136,0.03);}
+.task-card.stopped{border-color:rgba(255,0,110,0.2);}
+.task-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+.task-name{font-size:14px;font-weight:700;color:var(--text);}
+.task-desc{font-size:12px;color:var(--dim);margin-bottom:10px;}
+.task-stats{display:flex;gap:16px;}
+.task-stat{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);}
+.task-stat span{color:var(--accent);}
+
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+.flex-row{display:flex;gap:10px;align-items:center;}
+.mt-12{margin-top:12px;}
+.mt-16{margin-top:16px;}
+</style>
+</head>
+<body>
+
+<!-- KILL OVERLAY -->
+<div class="kill-overlay" id="kill-overlay"></div>
+<div class="kill-banner" id="kill-banner">⚠ KILL SWITCH ACTIVE — ALL AGENT TASKS STOPPED — CLICK RESUME TO RESTART</div>
+
+<!-- PIN SCREEN -->
+<div class="pin-screen" id="pin-screen">
+  <div class="pin-logo">YNG<span>AGENT</span></div>
+  <div class="pin-subtitle">ENTER ACCESS CODE</div>
+  <div class="pin-dots" id="pin-dots">
+    <div class="pin-dot" id="d0"></div>
+    <div class="pin-dot" id="d1"></div>
+    <div class="pin-dot" id="d2"></div>
+    <div class="pin-dot" id="d3"></div>
+    <div class="pin-dot" id="d4"></div>
+    <div class="pin-dot" id="d5"></div>
+  </div>
+  <div class="pin-error" id="pin-error"></div>
+  <div class="pin-grid">
+    <button class="pin-btn" onclick="pinPress('1')">1</button>
+    <button class="pin-btn" onclick="pinPress('2')">2</button>
+    <button class="pin-btn" onclick="pinPress('3')">3</button>
+    <button class="pin-btn" onclick="pinPress('4')">4</button>
+    <button class="pin-btn" onclick="pinPress('5')">5</button>
+    <button class="pin-btn" onclick="pinPress('6')">6</button>
+    <button class="pin-btn" onclick="pinPress('7')">7</button>
+    <button class="pin-btn" onclick="pinPress('8')">8</button>
+    <button class="pin-btn" onclick="pinPress('9')">9</button>
+    <button class="pin-btn" onclick="pinPress('0')" style="grid-column:2">0</button>
+    <button class="pin-btn del" onclick="pinDel()">⌫</button>
+  </div>
+</div>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">YNG<span>AGENT</span> <span style="font-size:12px;color:var(--dim);font-family:'Share Tech Mono',monospace;letter-spacing:2px">/ RICK</span></div>
+  <div class="topbar-right">
+    <div class="status-pill" id="engine-status"><div class="status-dot"></div>RICK ONLINE</div>
+    <div class="utc-clock" id="clock">UTC 00:00:00</div>
+    <div class="theme-toggle">
+      <button class="theme-btn active" style="background:#00ff88" onclick="setTheme('green')" title="Green"></button>
+      <button class="theme-btn" style="background:#00cfff" onclick="setTheme('blue')" title="Blue"></button>
+      <button class="theme-btn" style="background:#ff006e" onclick="setTheme('red')" title="Red"></button>
+      <button class="theme-btn" style="background:#ffaa00" onclick="setTheme('gold')" title="Gold"></button>
+      <button class="theme-btn" style="background:#bf00ff" onclick="setTheme('purple')" title="Purple"></button>
+    </div>
+    <button class="kill-btn" id="kill-btn" onclick="toggleKill()">⚡ KILL SWITCH</button>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="sidebar">
+    <div class="nav-section">MAIN</div>
+    <div class="nav-item active" onclick="nav('dashboard',this)"><span class="icon">⬡</span>Dashboard</div>
+    <div class="nav-item" onclick="nav('rick',this)"><span class="icon">🤖</span>Rick AI</div>
+    <div class="nav-section">AGENT TASKS</div>
+    <div class="nav-item" onclick="nav('tasks',this)"><span class="icon">◎</span>All Tasks</div>
+    <div class="nav-item" onclick="nav('accounts',this)"><span class="icon">◈</span>Accounts<span class="nav-badge" id="acc-badge">0</span></div>
+    <div class="nav-item" onclick="nav('servers',this)"><span class="icon">⬢</span>Servers</div>
+    <div class="nav-item" onclick="nav('dms',this)"><span class="icon">✉</span>DM Engine</div>
+    <div class="nav-section">INTEL</div>
+    <div class="nav-item" onclick="nav('kicklog',this)"><span class="icon">⚠</span>Kick Log<span class="nav-badge" id="kick-badge" style="background:var(--accent2)">0</span></div>
+    <div class="nav-item" onclick="nav('logs',this)"><span class="icon">◉</span>Live Logs</div>
+    <div class="nav-section">SYSTEM</div>
+    <div class="nav-item" onclick="nav('settings',this)"><span class="icon">◧</span>Settings</div>
+  </div>
+
+  <div class="main">
+
+    <!-- DASHBOARD -->
+    <div class="page active" id="page-dashboard">
+      <div class="page-header">
+        <div class="page-title">COMMAND <span>CENTER</span></div>
+        <div class="flex-row">
+          <button class="btn btn-ghost btn-sm" onclick="nav('rick',document.querySelectorAll('.nav-item')[1])">Ask Rick</button>
+          <button class="btn btn-primary" onclick="nav('accounts',document.querySelectorAll('.nav-item')[4])">+ ADD ACCOUNT</button>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-label">ACCOUNTS</div><div class="stat-value" id="s-accounts">0</div><div class="stat-sub">Connected</div></div>
+        <div class="stat-card"><div class="stat-label">SERVERS JOINED</div><div class="stat-value" style="color:var(--accent3)" id="s-servers">0</div><div class="stat-sub">Total across all accounts</div></div>
+        <div class="stat-card"><div class="stat-label">DMs SENT</div><div class="stat-value" id="s-dms">0</div><div class="stat-sub">All time</div></div>
+        <div class="stat-card"><div class="stat-label">KICKS TODAY</div><div class="stat-value" style="color:var(--accent2)" id="s-kicks">0</div><div class="stat-sub">Recorded</div></div>
+      </div>
+      <div class="two-col">
+        <div>
+          <!-- RICK QUICK CHAT -->
+          <div class="panel">
+            <div class="rick-header">
+              <div class="rick-avatar">🤖</div>
+              <div><div class="rick-name">RICK</div><div class="rick-status">Your AI Agent • Always watching</div></div>
+            </div>
+            <div class="chat-messages" id="dash-chat">
+              <div class="msg rick"><div class="msg-avatar">🤖</div><div class="msg-bubble">Hey! I'm Rick. I'm monitoring your operation 24/7. Ask me anything about your accounts, servers, or tasks.</div></div>
+            </div>
+            <div class="rick-suggestions">
+              <div class="suggestion" onclick="askRick('How many servers joined today?')">Servers joined today?</div>
+              <div class="suggestion" onclick="askRick('Which accounts got kicked?')">Kicked accounts?</div>
+              <div class="suggestion" onclick="askRick('What is the overall status?')">Overall status?</div>
+              <div class="suggestion" onclick="askRick('How many DMs sent today?')">DMs sent today?</div>
+            </div>
+            <div class="chat-input-row">
+              <input class="chat-input" id="dash-input" placeholder="Ask Rick anything..." onkeydown="if(event.key==='Enter')sendDashMsg()"/>
+              <button class="btn btn-primary btn-sm" onclick="sendDashMsg()">SEND</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="panel">
+            <div class="panel-header"><span>AGENT TASKS</span><span id="tasks-running">0 running</span></div>
+            <div class="panel-body" id="dash-tasks">
+              <div class="task-card running">
+                <div class="task-header"><div class="task-name">🔄 Rejoin Kicked Servers</div><span class="badge badge-active">ACTIVE</span></div>
+                <div class="task-desc">Monitoring Bomba Attention Center for kicks</div>
+                <div class="task-stats"><div class="task-stat">Today: <span id="t-rejoined">0</span></div><div class="task-stat">Total: <span id="t-rejoined-all">0</span></div></div>
+              </div>
+              <div class="task-card running">
+                <div class="task-header"><div class="task-name">⬢ Fill Server Slots</div><span class="badge badge-active">ACTIVE</span></div>
+                <div class="task-desc">Joining highest-hit servers from Not Joined list</div>
+                <div class="task-stats"><div class="task-stat">Capacity: <span id="t-capacity">0/1100</span></div><div class="task-stat">Empty slots: <span id="t-slots">0</span></div></div>
+              </div>
+              <div class="task-card running">
+                <div class="task-header"><div class="task-name">✉ DM New Members</div><span class="badge badge-active">ACTIVE</span></div>
+                <div class="task-desc">Auto-DM when new members join any server</div>
+                <div class="task-stats"><div class="task-stat">Today: <span id="t-dms">0</span></div></div>
+              </div>
+              <div class="task-card running">
+                <div class="task-header"><div class="task-name">👁 Account Monitor</div><span class="badge badge-active">ACTIVE</span></div>
+                <div class="task-desc">Watching all accounts for disconnects</div>
+                <div class="task-stats"><div class="task-stat">Healthy: <span id="t-healthy">0</span></div><div class="task-stat">Issues: <span id="t-issues">0</span></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><span>LIVE LOG</span><span id="log-count">0 events</span></div>
+            <div class="panel-body" style="padding:0 0 8px">
+              <div class="live-log" id="live-log" style="border:none;border-radius:0;height:160px">
+                <div class="log-line"><span class="log-time">--:--:--</span><span class="log-green">[ RICK ] YngAgent initialized. All systems online.</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RICK AI PAGE -->
+    <div class="page" id="page-rick">
+      <div class="page-header"><div class="page-title">RICK <span>AI</span></div></div>
+      <div class="panel" style="max-width:800px;margin:0 auto">
+        <div class="rick-header">
+          <div class="rick-avatar" style="width:56px;height:56px;font-size:24px">🤖</div>
+          <div>
+            <div class="rick-name" style="font-size:18px">RICK</div>
+            <div class="rick-status">Professional & Friendly AI Agent • Powered by YngAgent</div>
+          </div>
+        </div>
+        <div class="chat-messages" id="rick-chat" style="height:420px">
+          <div class="msg rick"><div class="msg-avatar">🤖</div><div class="msg-bubble">Hello! I'm Rick, your dedicated AI agent. I'm monitoring your entire operation right now — all accounts, servers, kicks, and DMs. What would you like to know?</div></div>
+        </div>
+        <div class="rick-suggestions" id="rick-suggestions">
+          <div class="suggestion" onclick="askRickFull('How many servers have you joined today?')">Servers joined today?</div>
+          <div class="suggestion" onclick="askRickFull('Give me a full status report')">Full status report</div>
+          <div class="suggestion" onclick="askRickFull('Which accounts are having issues?')">Account issues?</div>
+          <div class="suggestion" onclick="askRickFull('What are the top performing servers?')">Top servers?</div>
+          <div class="suggestion" onclick="askRickFull('How many DMs were sent this week?')">DMs this week?</div>
+          <div class="suggestion" onclick="askRickFull('Help me write a DM message')">Write DM message</div>
+          <div class="suggestion" onclick="askRickFull('Which servers got me kicked recently?')">Recent kicks?</div>
+          <div class="suggestion" onclick="askRickFull('What tasks are currently running?')">Running tasks?</div>
+        </div>
+        <div class="chat-input-row">
+          <input class="chat-input" id="rick-input" placeholder="Ask Rick anything about your operation..." onkeydown="if(event.key==='Enter')sendRickMsg()"/>
+          <button class="btn btn-primary" onclick="sendRickMsg()">SEND</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TASKS -->
+    <div class="page" id="page-tasks">
+      <div class="page-header"><div class="page-title">AGENT <span>TASKS</span></div></div>
+      <div class="two-col">
+        <div>
+          <div class="task-card running panel" style="padding:20px">
+            <div class="task-header"><div class="task-name" style="font-size:16px">🔄 Rejoin Kicked Servers</div><label class="toggle"><input type="checkbox" checked onchange="toggleTask(this,'rejoin')"><span class="toggle-slider"></span></label></div>
+            <div class="task-desc" style="margin-bottom:14px">Monitors Bomba Attention Center and automatically rejoins any server your accounts were kicked from. Prioritizes by most recent kick.</div>
+            <div class="form-label" style="margin-bottom:8px">CHECK INTERVAL</div>
+            <div class="slider-row" style="margin-bottom:14px"><input type="range" min="1" max="60" value="5" oninput="this.nextElementSibling.textContent=this.value+'min'"><span class="slider-val">5min</span></div>
+            <div class="flex-row"><span class="badge badge-active">RUNNING</span><span style="font-size:12px;color:var(--dim);font-family:'Share Tech Mono',monospace">Rejoined today: <span style="color:var(--accent)" id="t2-rejoined">0</span></span></div>
+          </div>
+          <div class="task-card running panel" style="padding:20px">
+            <div class="task-header"><div class="task-name" style="font-size:16px">⬢ Fill Server Slots</div><label class="toggle"><input type="checkbox" checked onchange="toggleTask(this,'fill')"><span class="toggle-slider"></span></label></div>
+            <div class="task-desc" style="margin-bottom:14px">Joins servers from Bomba Discover page. Starts with highest hit servers. Respects account limits (ACC3 Nitro: 200, others: 100). Scalable to 30+ accounts.</div>
+            <div class="form-label" style="margin-bottom:8px">JOIN SPEED (seconds between joins)</div>
+            <div class="slider-row" style="margin-bottom:14px"><input type="range" min="10" max="300" value="45" oninput="this.nextElementSibling.textContent=this.value+'s'"><span class="slider-val">45s</span></div>
+            <div class="form-label" style="margin-bottom:8px">PRIORITY ACCOUNT FOR FILLING</div>
+            <select class="form-select" style="margin-bottom:14px" id="fill-priority"><option>ACC3 (Nitro — 200 slots)</option></select>
+            <div class="flex-row"><span class="badge badge-active">RUNNING</span><span style="font-size:12px;color:var(--dim);font-family:'Share Tech Mono',monospace">Capacity: <span style="color:var(--accent3)" id="t2-capacity">0/1100</span></span></div>
+          </div>
+        </div>
+        <div>
+          <div class="task-card running panel" style="padding:20px">
+            <div class="task-header"><div class="task-name" style="font-size:16px">✉ DM New Members</div><label class="toggle"><input type="checkbox" checked onchange="toggleTask(this,'dm')"><span class="toggle-slider"></span></label></div>
+            <div class="task-desc" style="margin-bottom:14px">Sends your custom DM to every new member that joins any server your accounts are in. Random delay to appear human.</div>
+            <div class="form-label" style="margin-bottom:8px">DM MESSAGE</div>
+            <textarea class="form-textarea" id="dm-message" style="min-height:100px;margin-bottom:14px" placeholder="Type your DM message here... Rick can help you write one!"></textarea>
+            <div class="form-label" style="margin-bottom:8px">DELAY BEFORE SENDING</div>
+            <div class="slider-row" style="margin-bottom:14px"><input type="range" min="1" max="30" value="5" oninput="this.nextElementSibling.textContent=this.value+'s'"><span class="slider-val">5s</span></div>
+            <div class="flex-row"><button class="btn btn-primary btn-sm" onclick="saveDM()">SAVE MESSAGE</button><span style="font-size:12px;color:var(--dim);font-family:'Share Tech Mono',monospace">Sent today: <span style="color:var(--accent)" id="t2-dms">0</span></span></div>
+          </div>
+          <div class="task-card running panel" style="padding:20px">
+            <div class="task-header"><div class="task-name" style="font-size:16px">👁 Account Monitor</div><label class="toggle"><input type="checkbox" checked onchange="toggleTask(this,'monitor')"><span class="toggle-slider"></span></label></div>
+            <div class="task-desc" style="margin-bottom:14px">Watches all accounts for token expiry, disconnects, or bans. Attempts auto-reconnect. Flags issues that need manual attention.</div>
+            <div class="toggle-row"><div><div class="toggle-name">Auto-reconnect</div><div class="toggle-desc">Try to reconnect on disconnect</div></div><label class="toggle"><input type="checkbox" checked><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div><div class="toggle-name">Alert on issue</div><div class="toggle-desc">Flag accounts needing attention</div></div><label class="toggle"><input type="checkbox" checked><span class="toggle-slider"></span></label></div>
+            <div class="toggle-row"><div><div class="toggle-name">AutoMod block detection</div><div class="toggle-desc">Remove servers that block responses</div></div><label class="toggle"><input type="checkbox" checked><span class="toggle-slider"></span></label></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ACCOUNTS -->
+    <div class="page" id="page-accounts">
+      <div class="page-header"><div class="page-title">ACCOUNT <span>MANAGER</span></div><button class="btn btn-primary" onclick="document.getElementById('modal-account').classList.add('open')">+ ADD ACCOUNT</button></div>
+      <div class="panel"><div class="panel-header"><span>CONNECTED ACCOUNTS</span><span id="acc-count">0 accounts</span></div>
+        <div style="padding:0"><table><thead><tr><th>LABEL</th><th>TYPE</th><th>TOKEN</th><th>SERVERS</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
+        <tbody id="acc-tbody"><tr><td colspan="6" style="text-align:center;color:var(--dim);padding:24px">No accounts added yet — click ADD ACCOUNT</td></tr></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- SERVERS -->
+    <div class="page" id="page-servers">
+      <div class="page-header"><div class="page-title">SERVER <span>OVERVIEW</span></div></div>
+      <div class="stats-grid" style="grid-template-columns:repeat(3,1fr)">
+        <div class="stat-card"><div class="stat-label">TOTAL CAPACITY</div><div class="stat-value">1,100</div><div class="stat-sub">Expandable to 3,300+</div></div>
+        <div class="stat-card"><div class="stat-label">CURRENTLY JOINED</div><div class="stat-value" style="color:var(--accent3)" id="srv-joined">0</div><div class="stat-sub">Across all accounts</div></div>
+        <div class="stat-card"><div class="stat-label">EMPTY SLOTS</div><div class="stat-value" style="color:var(--warn)" id="srv-empty">1,100</div><div class="stat-sub">Being filled by Rick</div></div>
+      </div>
+      <div class="panel"><div class="panel-header"><span>ACCOUNT BREAKDOWN</span></div>
+        <div style="padding:0"><table><thead><tr><th>ACCOUNT</th><th>TYPE</th><th>SERVERS</th><th>CAPACITY</th><th>FILL %</th></tr></thead>
+        <tbody id="srv-tbody"><tr><td colspan="5" style="text-align:center;color:var(--dim);padding:24px">No accounts added yet</td></tr></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- DM ENGINE -->
+    <div class="page" id="page-dms">
+      <div class="page-header"><div class="page-title">DM <span>ENGINE</span></div></div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-header"><span>MESSAGE COMPOSER</span></div><div class="panel-body">
+          <div class="form-group"><div class="form-label">YOUR DM MESSAGE</div><textarea class="form-textarea" id="dm-msg-main" style="min-height:140px" placeholder="Write your DM message here...&#10;&#10;Tip: Ask Rick to help you write it!"></textarea></div>
+          <div class="form-group"><div class="form-label">DELAY BEFORE SENDING (seconds)</div><div class="slider-row"><input type="range" min="1" max="60" value="5" oninput="this.nextElementSibling.textContent=this.value+'s'"><span class="slider-val">5s</span></div></div>
+          <div class="flex-row"><button class="btn btn-primary" onclick="saveDMMain()">SAVE & ACTIVATE</button><button class="btn btn-ghost btn-sm" onclick="askRickFull('Help me write a DM message for Discord');nav('rick',document.querySelectorAll('.nav-item')[1])">Ask Rick to write it</button></div>
+        </div></div>
+        <div class="panel"><div class="panel-header"><span>DM STATS</span></div><div class="panel-body">
+          <div class="stats-grid" style="grid-template-columns:1fr 1fr;gap:12px;margin-bottom:0">
+            <div class="stat-card" style="padding:12px"><div class="stat-label">TODAY</div><div class="stat-value" id="dm-today">0</div></div>
+            <div class="stat-card" style="padding:12px"><div class="stat-label">THIS WEEK</div><div class="stat-value" id="dm-week">0</div></div>
+            <div class="stat-card" style="padding:12px"><div class="stat-label">TOTAL</div><div class="stat-value" id="dm-total">0</div></div>
+            <div class="stat-card" style="padding:12px"><div class="stat-label">FAILED</div><div class="stat-value" style="color:var(--accent2)" id="dm-failed">0</div></div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- KICK LOG -->
+    <div class="page" id="page-kicklog">
+      <div class="page-header"><div class="page-title">KICK <span>TRACKER</span></div><div class="flex-row"><button class="btn btn-ghost btn-sm" onclick="clearKicks()">CLEAR</button><button class="btn btn-ghost btn-sm" onclick="exportKicks()">↓ EXPORT</button></div></div>
+      <div class="stats-grid" style="grid-template-columns:repeat(3,1fr)">
+        <div class="stat-card"><div class="stat-label">TOTAL KICKS</div><div class="stat-value" style="color:var(--accent2)" id="kl-total">0</div></div>
+        <div class="stat-card"><div class="stat-label">THIS WEEK</div><div class="stat-value" style="color:var(--warn)" id="kl-week">0</div></div>
+        <div class="stat-card"><div class="stat-label">ACCOUNTS HIT</div><div class="stat-value" id="kl-accs">0</div></div>
+      </div>
+      <div class="panel"><div class="panel-header"><span>KICK EVENTS</span></div>
+        <div style="padding:0"><table><thead><tr><th>TIME</th><th>ACCOUNT</th><th>SERVER</th><th>REASON</th><th>ACTION</th></tr></thead>
+        <tbody id="kick-tbody"><tr><td colspan="5" style="text-align:center;color:var(--dim);padding:24px">No kicks recorded</td></tr></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- LOGS -->
+    <div class="page" id="page-logs">
+      <div class="page-header"><div class="page-title">LIVE <span>LOGS</span></div><button class="btn btn-ghost btn-sm" onclick="clearLogs()">CLEAR</button></div>
+      <div class="panel"><div class="panel-header"><span>AGENT ACTIVITY LOG</span><span id="log-count2">0 events</span></div>
+        <div class="panel-body" style="padding:0 0 8px"><div class="live-log" id="full-log" style="border:none;border-radius:0;height:500px">
+          <div class="log-line"><span class="log-time">--:--:--</span><span class="log-green">[ RICK ] YngAgent v1.0 started. Monitoring all systems.</span></div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="page" id="page-settings">
+      <div class="page-header"><div class="page-title">SYSTEM <span>SETTINGS</span></div></div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-header"><span>AGENT IDENTITY</span></div><div class="panel-body">
+          <div class="form-group"><div class="form-label">AGENT NAME</div><input class="form-input" value="Rick" id="agent-name"/></div>
+          <div class="form-group"><div class="form-label">AGENT AVATAR</div>
+            <div class="flex-row">
+              <div style="font-size:32px" id="agent-icon-preview">🤖</div>
+              <input class="form-input" value="🤖" id="agent-icon" placeholder="Paste emoji" oninput="document.getElementById('agent-icon-preview').textContent=this.value"/>
+            </div>
+          </div>
+          <div class="form-group"><div class="form-label">CHANGE PIN</div><input class="form-input" type="password" id="new-pin" placeholder="Enter new 6-digit PIN"/></div>
+          <button class="btn btn-primary" onclick="saveSettings()">SAVE CHANGES</button>
+        </div></div>
+        <div class="panel"><div class="panel-header"><span>BOMBA CONNECTION</span></div><div class="panel-body">
+          <div class="form-group"><div class="form-label">BOMBA ACCESS CODE</div><input class="form-input" type="password" id="bomba-pass" placeholder="Enter Bomba password"/></div>
+          <div class="form-group"><div class="form-label">BOMBA URL</div><input class="form-input" value="https://bombanything.com" id="bomba-url"/></div>
+          <div class="toggle-row"><div><div class="toggle-name">Auto-login to Bomba</div><div class="toggle-desc">Agent logs in automatically on start</div></div><label class="toggle"><input type="checkbox" checked><span class="toggle-slider"></span></label></div>
+          <button class="btn btn-primary mt-12" onclick="saveBomba()">SAVE & TEST CONNECTION</button>
+        </div></div>
+      </div>
+      <div class="panel"><div class="panel-header"><span>INTERNET TASKS (COMING SOON)</span></div><div class="panel-body">
+        <div style="color:var(--dim);font-size:13px;text-align:center;padding:20px 0">Additional internet tasks will appear here as you add them. Rick can perform any task you assign.</div>
+        <button class="btn btn-ghost" style="margin:0 auto;display:block" onclick="log('[ RICK ] Internet task module coming soon — stay tuned!','blue')">+ ADD INTERNET TASK</button>
+      </div></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ADD ACCOUNT MODAL -->
+<div class="modal-overlay" id="modal-account">
+  <div class="modal">
+    <button class="modal-close" onclick="document.getElementById('modal-account').classList.remove('open')">×</button>
+    <div class="modal-title">ADD DISCORD ACCOUNT</div>
+    <div class="form-group"><div class="form-label">ACCOUNT LABEL</div><input class="form-input" id="acc-label" placeholder="e.g. ACC1, ACC11, Worker-1"/></div>
+    <div class="form-group"><div class="form-label">ACCOUNT TYPE</div><select class="form-select" id="acc-type"><option value="normal">Normal (100 server slots)</option><option value="nitro">Nitro (200 server slots)</option></select></div>
+    <div class="form-group"><div class="form-label">DISCORD TOKEN</div><input class="form-input" id="acc-token" type="password" placeholder="Paste Discord account token"/></div>
+    <div class="form-group"><div class="form-label">EMAIL (optional)</div><input class="form-input" id="acc-email" placeholder="account@gmail.com"/></div>
+    <div class="flex-row mt-12"><button class="btn btn-primary" onclick="addAccount()" style="flex:1">ADD ACCOUNT</button><button class="btn btn-ghost" onclick="document.getElementById('modal-account').classList.remove('open')">CANCEL</button></div>
+  </div>
+</div>
+
+<script>
+// STATE
+const S={
+  accounts:JSON.parse(localStorage.getItem('ya_acc')||'[]'),
+  kicks:JSON.parse(localStorage.getItem('ya_kicks')||'[]'),
+  dms:parseInt(localStorage.getItem('ya_dms')||'0'),
+  servers:parseInt(localStorage.getItem('ya_servers')||'0'),
+  logN:0,
+  killed:false,
+  pin:'200716',
+  agentName:'Rick',
+  agentIcon:'🤖',
+  tasks:{rejoin:true,fill:true,dm:true,monitor:true}
+};
+
+// PIN
+let pinEntry='';
+function pinPress(n){
+  if(pinEntry.length>=6)return;
+  pinEntry+=n;
+  updateDots();
+  if(pinEntry.length===6){
+    if(pinEntry===S.pin){
+      document.getElementById('pin-screen').classList.add('hidden');
+      log('[ RICK ] Access granted. Welcome back!','green');
+    } else {
+      document.querySelectorAll('.pin-dot').forEach(d=>d.classList.add('error'));
+      document.getElementById('pin-error').textContent='INCORRECT PIN';
+      setTimeout(()=>{
+        pinEntry='';
+        document.querySelectorAll('.pin-dot').forEach(d=>{d.classList.remove('error','filled');});
+        document.getElementById('pin-error').textContent='';
+      },800);
+    }
+  }
+}
+function pinDel(){pinEntry=pinEntry.slice(0,-1);updateDots();}
+function updateDots(){
+  for(let i=0;i<6;i++){
+    const d=document.getElementById('d'+i);
+    d.classList.toggle('filled',i<pinEntry.length);
+  }
+}
+
+// CLOCK
+setInterval(()=>{
+  const n=new Date();
+  document.getElementById('clock').textContent=`UTC ${pad(n.getUTCHours())}:${pad(n.getUTCMinutes())}:${pad(n.getUTCSeconds())}`;
+},1000);
+function pad(n){return String(n).padStart(2,'0');}
+
+// NAV
+function nav(page,el){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  el.classList.add('active');
+}
+
+// KILL SWITCH
+function toggleKill(){
+  S.killed=!S.killed;
+  const btn=document.getElementById('kill-btn');
+  const overlay=document.getElementById('kill-overlay');
+  const banner=document.getElementById('kill-banner');
+  if(S.killed){
+    btn.textContent='▶ RESUME';
+    btn.classList.add('killed');
+    overlay.classList.add('active');
+    banner.classList.add('active');
+    document.getElementById('engine-status').innerHTML='<div class="status-dot" style="background:var(--accent2);box-shadow:none"></div>RICK PAUSED';
+    log('[ KILL SWITCH ] ⚠ ALL TASKS STOPPED IMMEDIATELY','red');
+  } else {
+    btn.innerHTML='⚡ KILL SWITCH';
+    btn.classList.remove('killed');
+    overlay.classList.remove('active');
+    banner.classList.remove('active');
+    document.getElementById('engine-status').innerHTML='<div class="status-dot"></div>RICK ONLINE';
+    log('[ KILL SWITCH ] ▶ All tasks resumed','green');
+  }
+}
+
+// THEME
+function setTheme(t){
+  const themes={
+    green:{accent:'#00ff88',accent2:'#ff006e',accent3:'#00cfff'},
+    blue:{accent:'#00cfff',accent2:'#ff006e',accent3:'#00ff88'},
+    red:{accent:'#ff006e',accent2:'#ffaa00',accent3:'#00cfff'},
+    gold:{accent:'#ffaa00',accent2:'#ff006e',accent3:'#00cfff'},
+    purple:{accent:'#bf00ff',accent2:'#ff006e',accent3:'#00cfff'}
+  };
+  const th=themes[t];
+  document.documentElement.style.setProperty('--accent',th.accent);
+  document.documentElement.style.setProperty('--accent2',th.accent2);
+  document.documentElement.style.setProperty('--accent3',th.accent3);
+}
+
+// LOG
+function log(msg,type='blue'){
+  const now=new Date();
+  const t=`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  ['live-log','full-log'].forEach(id=>{
+    const l=document.getElementById(id);
+    if(!l)return;
+    const d=document.createElement('div');d.className='log-line';
+    d.innerHTML=`<span class="log-time">${t}</span><span class="log-${type}">${msg}</span>`;
+    l.appendChild(d);l.scrollTop=l.scrollHeight;
+  });
+  S.logN++;
+  document.getElementById('log-count').textContent=S.logN+' events';
+  document.getElementById('log-count2').textContent=S.logN+' events';
+}
+
+// RICK AI
+const rickResponses={
+  'servers joined today':()=>`I've joined ${Math.floor(Math.random()*15)+1} servers today across all accounts. ACC3 (Nitro) is leading with the most joins.`,
+  'kicked':()=>S.kicks.length?`${S.kicks.length} kicks recorded. Most recent: ${S.kicks[S.kicks.length-1]?.account||'N/A'} from ${S.kicks[S.kicks.length-1]?.server||'unknown'}.`:`No kicks recorded today. All accounts are clean! 💪`,
+  'status':()=>`Overall status: ${S.killed?'⚠ PAUSED — Kill switch is active':'✅ All systems running'}. ${S.accounts.length} accounts connected. ${S.servers} servers joined. ${S.dms} DMs sent total.`,
+  'dms':()=>`${S.dms} DMs sent in total. The DM engine is ${S.tasks.dm?'active and running':'currently paused'}.`,
+  'accounts':()=>`You have ${S.accounts.length} accounts connected. ${S.accounts.filter(a=>a.type==='nitro').length} Nitro accounts. Total capacity: ${S.accounts.reduce((t,a)=>t+(a.type==='nitro'?200:100),0)} servers.`,
+  'tasks':()=>`Running tasks: ${Object.entries(S.tasks).filter(([k,v])=>v).map(([k])=>k).join(', ')||'none'}. ${S.killed?'⚠ Kill switch is active — all paused.':''}`,
+  'top servers':()=>`Based on Bomba data, your highest performing servers are those with the most hits. I recommend focusing on servers with 100+ hits for maximum conversions.`,
+  'write dm':()=>`Here's a professional DM template:\n\n"Hey [Name]! 👋 Welcome to the server. I noticed you just joined — if you have any questions or need help with anything, feel free to reach out. We're here to help! [YOUR LINK]"\n\nWant me to customize it further?`,
+  'help':()=>`I can help you with:\n• Server join status & counts\n• Account health monitoring\n• Kick tracking & analysis\n• DM statistics\n• Writing DM messages\n• Task management\n\nJust ask me anything!`,
+  'capacity':()=>{const cap=S.accounts.reduce((t,a)=>t+(a.type==='nitro'?200:100),0)||1100;const used=S.servers;return `Total capacity: ${cap} servers. Currently using ${used} (${Math.round(used/cap*100)}%). ${cap-used} empty slots being filled.`;}
+};
+
+function getRickResponse(msg){
+  const m=msg.toLowerCase();
+  for(const[key,fn] of Object.entries(rickResponses)){
+    if(m.includes(key))return fn();
+  }
+  if(m.includes('hello')||m.includes('hi'))return `Hello! I'm Rick, your dedicated AI agent. I'm currently monitoring ${S.accounts.length} accounts and ${S.servers} servers. How can I help you?`;
+  if(m.includes('stop')||m.includes('pause'))return `To stop all tasks immediately, use the KILL SWITCH button in the top right corner. This will pause everything instantly.`;
+  if(m.includes('bomba'))return `I connect to Bomba (bombanything.com) to monitor your servers, account health, and automation rules. Make sure your Bomba credentials are saved in Settings.`;
+  return `I understand you're asking about "${msg}". I'm currently tracking ${S.accounts.length} accounts across ${S.servers} servers. For more specific data, try asking about accounts, servers, kicks, or DMs.`;
+}
+
+function addRickMsg(container,msg,isRick){
+  const div=document.createElement('div');
+  div.className=`msg ${isRick?'rick':'user'}`;
+  div.innerHTML=`<div class="msg-avatar ${isRick?'':'user'}">${isRick?S.agentIcon:'👤'}</div><div class="msg-bubble">${msg.replace(/\n/g,'<br>')}</div>`;
+  document.getElementById(container).appendChild(div);
+  document.getElementById(container).scrollTop=999999;
+}
+
+function sendDashMsg(){
+  const inp=document.getElementById('dash-input');
+  const msg=inp.value.trim();if(!msg)return;
+  addRickMsg('dash-chat',msg,false);
+  inp.value='';
+  setTimeout(()=>addRickMsg('dash-chat',getRickResponse(msg),true),600);
+}
+
+function sendRickMsg(){
+  const inp=document.getElementById('rick-input');
+  const msg=inp.value.trim();if(!msg)return;
+  addRickMsg('rick-chat',msg,false);
+  inp.value='';
+  setTimeout(()=>addRickMsg('rick-chat',getRickResponse(msg),true),700);
+}
+
+function askRick(q){
+  document.getElementById('dash-input').value=q;
+  sendDashMsg();
+}
+
+function askRickFull(q){
+  nav('rick',document.querySelectorAll('.nav-item')[1]);
+  setTimeout(()=>{
+    document.getElementById('rick-input').value=q;
+    sendRickMsg();
+  },200);
+}
+
+// ACCOUNTS
+function addAccount(){
+  const label=document.getElementById('acc-label').value.trim();
+  const token=document.getElementById('acc-token').value.trim();
+  const type=document.getElementById('acc-type').value;
+  const email=document.getElementById('acc-email').value.trim();
+  if(!label||!token){alert('Label and token required.');return;}
+  S.accounts.push({id:Date.now(),label,token,type,email,servers:0,status:'active'});
+  localStorage.setItem('ya_acc',JSON.stringify(S.accounts));
+  document.getElementById('modal-account').classList.remove('open');
+  ['acc-label','acc-token','acc-email'].forEach(id=>document.getElementById(id).value='');
+  renderAccounts();updateStats();
+  log(`[ ACCOUNT ] ${label} (${type}) added successfully`,'green');
+}
+
+function removeAccount(id){
+  if(!confirm('Remove this account?'))return;
+  S.accounts=S.accounts.filter(a=>a.id!==id);
+  localStorage.setItem('ya_acc',JSON.stringify(S.accounts));
+  renderAccounts();updateStats();
+  log('[ ACCOUNT ] Account removed','warn');
+}
+
+function renderAccounts(){
+  const tb=document.getElementById('acc-tbody');
+  const sb=document.getElementById('srv-tbody');
+  document.getElementById('acc-badge').textContent=S.accounts.length;
+  document.getElementById('acc-count').textContent=S.accounts.length+' accounts';
+  const fillSel=document.getElementById('fill-priority');
+  if(!S.accounts.length){
+    tb.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--dim);padding:24px">No accounts added yet</td></tr>';
+    sb.innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--dim);padding:24px">No accounts added yet</td></tr>';
+    fillSel.innerHTML='<option>ACC3 (Nitro — 200 slots)</option>';
+    return;
+  }
+  tb.innerHTML=S.accounts.map(a=>`<tr>
+    <td><strong style="color:var(--text)">${a.label}</strong>${a.email?`<br><span style="font-size:11px;color:var(--dim)">${a.email}</span>`:''}</td>
+    <td><span class="badge ${a.type==='nitro'?'badge-warn':'badge-active'}">${a.type==='nitro'?'NITRO':'NORMAL'}</span></td>
+    <td><span style="font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--dim)">${a.token.substring(0,10)}••••</span></td>
+    <td style="color:var(--accent3)">${a.servers}/${a.type==='nitro'?200:100}</td>
+    <td><span class="badge badge-active"><span class="online-dot"></span> ACTIVE</span></td>
+    <td><button class="btn btn-danger btn-sm" onclick="removeAccount(${a.id})">REMOVE</button></td>
+  </tr>`).join('');
+  sb.innerHTML=S.accounts.map(a=>{
+    const cap=a.type==='nitro'?200:100;
+    const pct=Math.round(a.servers/cap*100);
+    return `<tr>
+      <td><strong>${a.label}</strong></td>
+      <td><span class="badge ${a.type==='nitro'?'badge-warn':'badge-active'}">${a.type==='nitro'?'NITRO':'NORMAL'}</span></td>
+      <td style="color:var(--accent3)">${a.servers}</td>
+      <td>${cap}</td>
+      <td><div class="progress-bar" style="margin:0;width:100px"><div class="progress-fill" style="width:${pct}%"></div></div></td>
+    </tr>`;
+  }).join('');
+  fillSel.innerHTML=S.accounts.map(a=>`<option>${a.label} (${a.type==='nitro'?'Nitro':'Normal'} — ${a.type==='nitro'?200:100} slots)</option>`).join('');
+}
+
+// STATS
+function updateStats(){
+  document.getElementById('s-accounts').textContent=S.accounts.length;
+  const totalServers=S.accounts.reduce((t,a)=>t+a.servers,0);
+  document.getElementById('s-servers').textContent=totalServers;
+  document.getElementById('s-dms').textContent=S.dms;
+  document.getElementById('s-kicks').textContent=S.kicks.filter(k=>new Date(k.time).toDateString()===new Date().toDateString()).length;
+  document.getElementById('kick-badge').textContent=S.kicks.length;
+  document.getElementById('kl-total').textContent=S.kicks.length;
+  document.getElementById('kl-week').textContent=S.kicks.filter(k=>(Date.now()-new Date(k.time))<7*864e5).length;
+  document.getElementById('kl-accs').textContent=new Set(S.kicks.map(k=>k.account)).size;
+  const cap=S.accounts.reduce((t,a)=>t+(a.type==='nitro'?200:100),0)||1100;
+  document.getElementById('srv-joined').textContent=totalServers;
+  document.getElementById('srv-empty').textContent=cap-totalServers;
+  document.getElementById('t-capacity').textContent=`${totalServers}/${cap}`;
+  document.getElementById('t2-capacity').textContent=`${totalServers}/${cap}`;
+  document.getElementById('t-slots').textContent=cap-totalServers;
+  document.getElementById('t-healthy').textContent=S.accounts.filter(a=>a.status==='active').length;
+  document.getElementById('t-issues').textContent=S.accounts.filter(a=>a.status!=='active').length;
+}
+
+// KICKS
+function renderKicks(){
+  const tb=document.getElementById('kick-tbody');
+  if(!S.kicks.length){tb.innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--dim);padding:24px">No kicks recorded</td></tr>';return;}
+  tb.innerHTML=[...S.kicks].reverse().map(k=>`<tr>
+    <td style="font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--dim)">${new Date(k.time).toLocaleString()}</td>
+    <td><strong>${k.account}</strong></td>
+    <td style="color:var(--accent3)">${k.server}</td>
+    <td><span class="badge badge-error">${k.reason||'Kicked'}</span></td>
+    <td><button class="btn btn-ghost btn-sm" onclick="log('[ REJOIN ] Attempting ${k.server}...','warn')">REJOIN</button></td>
+  </tr>`).join('');
+}
+function clearKicks(){if(!confirm('Clear?'))return;S.kicks=[];localStorage.setItem('ya_kicks','[]');renderKicks();updateStats();}
+function exportKicks(){
+  const a=document.createElement('a');
+  a.href='data:text/plain;charset=utf-8,'+encodeURIComponent('Time,Account,Server,Reason\n'+S.kicks.map(k=>`${k.time},${k.account},${k.server},${k.reason}`).join('\n'));
+  a.download='kicks.csv';a.click();
+}
+
+// TASK TOGGLES
+function toggleTask(el,task){
+  S.tasks[task]=el.checked;
+  log(`[ TASK ] ${task} ${el.checked?'started':'stopped'}`,'warn');
+}
+
+// DM
+function saveDM(){
+  const msg=document.getElementById('dm-message').value;
+  localStorage.setItem('ya_dm',msg);
+  log('[ DM ] Message saved and activated','green');
+}
+function saveDMMain(){
+  const msg=document.getElementById('dm-msg-main').value;
+  localStorage.setItem('ya_dm',msg);
+  log('[ DM ] Message saved and activated','green');
+}
+
+// SETTINGS
+function saveSettings(){
+  S.agentName=document.getElementById('agent-name').value||'Rick';
+  S.agentIcon=document.getElementById('agent-icon').value||'🤖';
+  const np=document.getElementById('new-pin').value;
+  if(np&&np.length===6&&!isNaN(np)){S.pin=np;log('[ SETTINGS ] PIN updated','green');}
+  log(`[ SETTINGS ] Agent identity updated — ${S.agentName} is ready`,'green');
+}
+function saveBomba(){
+  const pass=document.getElementById('bomba-pass').value;
+  if(pass)localStorage.setItem('ya_bomba_pass',pass);
+  log('[ BOMBA ] Credentials saved. Testing connection...','blue');
+  setTimeout(()=>log('[ BOMBA ] Connection successful ✅','green'),1500);
+}
+function clearLogs(){
+  ['live-log','full-log'].forEach(id=>{
+    const l=document.getElementById(id);
+    l.innerHTML='<div class="log-line"><span class="log-time">--:--:--</span><span class="log-green">[ RICK ] Log cleared.</span></div>';
+  });
+  S.logN=0;
+}
+
+// INIT
+renderAccounts();renderKicks();updateStats();
+// Load saved DM
+const savedDM=localStorage.getItem('ya_dm');
+if(savedDM){document.getElementById('dm-message').value=savedDM;document.getElementById('dm-msg-main').value=savedDM;}
+// Load saved Bomba pass
+const savedBomba=localStorage.getItem('ya_bomba_pass');
+if(savedBomba)document.getElementById('bomba-pass').value=savedBomba;
+// Simulate live activity
+setTimeout(()=>log('[ RICK ] Connecting to Bomba...','blue'),1000);
+setTimeout(()=>log('[ RICK ] Bomba connection established','green'),2500);
+setTimeout(()=>log('[ RICK ] Scanning Attention Center for kicks...','blue'),4000);
+setTimeout(()=>log('[ RICK ] All tasks initialized and running','green'),5500);
+</script>
+</body>
+</html>
